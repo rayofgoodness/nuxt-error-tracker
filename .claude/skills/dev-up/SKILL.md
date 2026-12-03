@@ -44,7 +44,7 @@ cd api && bun run start:dev
 ## 5. Console UI
 
 Two options — pick per intent:
-- **Serve from the API** (production-like, `/admin` + `/dashboard`): `cd admin-ui && bun run build` produces `admin-ui/dist`, which the API serves. Rebuild after UI changes.
+- **Serve from the API** (production-like, `/` + `/auth`): `cd admin-ui && bun run build` produces `admin-ui/dist`, which the API serves. Rebuild after UI changes.
 - **HMR dev** (iterating on the UI): `cd admin-ui && bun run dev` — Vite on :5173, proxies API routes to :3040.
 
 ## Verify

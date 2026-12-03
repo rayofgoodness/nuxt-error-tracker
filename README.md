@@ -1,93 +1,103 @@
-# Error Tracker SaaS
+# Observer
 
-Мультитенантний сервіс збору фронтенд-помилок: NestJS API + Nuxt-модуль для клієнтів.
+Мультитенантний сервіс збору фронтенд-помилок, схожий на Sentry. Складається з NestJS API, веб-консолі та Nuxt-модуля для клієнтських застосунків. Розрахований на команди, які хочуть тримати помилки своїх фронтендів на власному сервері.
 
-```
-error-tracker-saas/
-├── api/                          NestJS бекенд (Knex + PostgreSQL + Redis + BullMQ)
-└── packages/nuxt-error-tracker/  Nuxt-модуль (npm-пакет для клієнтів SaaS)
-```
+## Можливості
 
-## Архітектура
+- Проєкти з власними ключами `pk_…`, origin allowlist і rate limit на проєкт.
+- Прийом помилок батчами (protobuf або JSON) з breadcrumbs, device, userId, appVersion.
+- Групування за fingerprint, лічильник випадків, статуси `new`/`resolved`/`ignored`.
+- Source maps: завантаження з CI, розшифровка продакшн-стеків у консолі.
+- Сповіщення в Telegram про нові групи помилок.
+- Jira-задачі з AI-тріажем через Claude — вмикаються окремо для кожного проєкту.
+- Retention: випадки зберігаються 7 днів (налаштовується), очищення за розкладом.
+- Консоль: самореєстрація користувачів, їхні проєкти, адмін-панель.
 
-**Мультитенантність.** Кожен клієнт — це `project` з власним `public_key` (формат `pk_...`, як DSN у Sentry). Всі errors/occurrences скоупляться по `project_id`, fingerprint унікальний в межах `(project_id, fingerprint)`.
+## Вимоги
 
-**Безпека публічного ендпоінта.** `POST /v1/ingest` захищений трьома рівнями в `ProjectAuthGuard`:
-1. Валідний `public_key` (хедер `X-Public-Key` або `?key=` для sendBeacon)
-2. Origin allowlist per project (порожній список = будь-який origin)
-3. Rate limit per project через Redis INCR (`rate_limit_per_minute`, дефолт 600)
+- [Bun](https://bun.sh) — менеджер пакетів і рантайм скриптів.
+- Node.js для `nest build` і прод-процесу. Під Node 26 `nest build` наразі зламаний — див. [development.md](docs/api/development.md#відомі-проблеми-середовища).
+- PostgreSQL 16 і Redis 7 (локально — через Docker Compose).
 
-Public key не секретний — він видимий у браузері. Захист від абʼюзу дають саме origin-перевірка + rate limit.
+## Встановлення
 
-**Jira per project.** Кожен проєкт має власні Jira-креденшели; API-токен шифрується AES-256-GCM (`APP_ENCRYPTION_KEY`) перед записом у БД. AI-тригер вмикається прапорцем `ai_jira_enabled` на проєкті — це і є "вибіркове підключення".
-
-**Ідемпотентність Jira-задач:** `jobId: jira-error-{id}` у BullMQ + перевірка `jira_key` у процесорі.
-
-## Запуск API
+Локально: інфраструктура в Docker, API та консоль — на хості.
 
 ```bash
-cd api
-npm i
-cp .env.example .env
-npm run migrate
-npm run start:dev
+docker compose up -d
 ```
-
-## Створення проєкту (provisioning)
 
 ```bash
-curl -X POST http://localhost:3001/admin/projects \
-  -H "X-Admin-Token: $ADMIN_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "My Shop",
-    "allowedOrigins": ["https://myshop.com"],
-    "aiJiraEnabled": true,
-    "jiraBaseUrl": "https://myteam.atlassian.net",
-    "jiraEmail": "bot@myteam.com",
-    "jiraApiToken": "...",
-    "jiraProjectKey": "FE"
-  }'
+cp api/.env.example api/.env && cd api && bun install && bun run migrate && bun run start:dev
 ```
 
-Відповідь містить `publicKey` — його клієнт вставляє у свій Nuxt-конфіг.
+Консоль з HMR — `cd admin-ui && bun install && bun run dev` (`:5173`). Порти, змінні й деталі — у [development.md](docs/api/development.md#локальний-стек).
 
-## Підключення на клієнті
+Прод розгортається автоматично після пушу в `main` — див. [deployment.md](docs/api/deployment.md).
+
+## Тести
+
+Vitest, лише в `api/`:
+
+```bash
+cd api && bun run test
+```
+
+Типи консолі перевіряє її збірка (`cd admin-ui && bun run build`). Формат і лінт — `bun run format` з кореня.
+
+## Моніторинг
+
+Окремого health-ендпоінта немає. Деплой перевіряє живість через `GET /dashboard` (302), логи — `journalctl -u observer-api`. Деталі — [operations.md](docs/api/operations.md#здоровя).
+
+## Використання
+
+Створити проєкт (адмін; власник може зробити те саме в консолі):
+
+```bash
+curl -X POST http://localhost:3040/admin/projects \
+  -H "X-Admin-Token: $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{ "name": "CRM", "allowedOrigins": ["https://crm.example.com"] }'
+```
+
+Підключити в Nuxt-застосунку з отриманим `publicKey`:
 
 ```ts
 export default defineNuxtConfig({
-  modules: ['@yourorg/nuxt-error-tracker'],
+  modules: ['nuxt-error-tracker'],
   errorTracker: {
-    endpoint: 'https://api.your-tracker.com/v1/ingest',
-    publicKey: 'pk_xxx',
-    appVersion: process.env.APP_VERSION
-  }
+    endpoint: 'https://observer.example.com/v1/ingest',
+    publicKey: 'pk_…',
+    appVersion: process.env.APP_VERSION,
+  },
 })
 ```
 
-## Source maps
-
-Продакшн-стеки показуються розшифрованими, якщо CI завантажує `.map` після збірки.
-
-1. Vite: `build: { sourcemap: 'hidden' }` (map генеруються, але бандл на них не посилається).
-2. Upload token проєкту (`ut_...`) — у дашборді, блок «Source maps» (там же ротація). Це секрет для CI; публічний `pk_` для завантаження не приймається.
-3. Крок CI після збірки (кнопка «Copy CI step» дає готовий):
+Source maps: Vite з `build.sourcemap: 'hidden'`, після збірки CI шле кожну `.map`. Готовий крок — кнопка «Copy CI step» у картці проєкту.
 
 ```bash
-RELEASE=$(node -p "require('./package.json').version")  # має збігатися з appVersion клієнта
-for f in dist/assets/*.map; do
-  curl -fsS -X POST "$OBSERVER_URL/v1/sourcemaps?release=$RELEASE&file=$(basename "$f")" \
-    -H "Authorization: Bearer $OBSERVER_UPLOAD_TOKEN" --data-binary @"$f"
-done
-rm dist/assets/*.map
+curl -fsS -X POST "$OBSERVER_URL/v1/sourcemaps?release=$APP_VERSION&file=index-B4kQ9x.js.map" \
+  -H "Authorization: Bearer $OBSERVER_UPLOAD_TOKEN" --data-binary @dist/assets/index-B4kQ9x.js.map
 ```
 
-Map зберігаються в Postgres (`sourcemaps`, ключ `project_id + release + file`), ліміт 20 MB на файл, на проєкт — останні 10 релізів (старіші видаляються при upload). Розшифровка йде під час відкриття помилки: реліз береться з `app_version` випадків помилки (найстаріший першим, бо стек групи — від першого випадку), кадр шукає map за basename файлу. Тому працює й для помилок, що прийшли раніше за map.
+## Документація
 
-## Roadmap перед продом
+| Документ | Про що |
+|---|---|
+| [AGENTS.md](AGENTS.md) | обов'язкові правила для агентів (CLAUDE.md посилається на нього) |
+| [docs/api/architecture.md](docs/api/architecture.md) | модулі, дані, автентифікація, роздача консолі |
+| [docs/api/flows/README.md](docs/api/flows/README.md) | потоки з діаграмами: ingest, кеш, Jira, Telegram, source maps |
+| [docs/api/api.md](docs/api/api.md) | HTTP-ендпоінти й приклади |
+| [docs/api/configuration.md](docs/api/configuration.md) | змінні середовища, налаштування проєкту, ліміти |
+| [docs/api/development.md](docs/api/development.md) | локальний стек, тести, стиль, git |
+| [docs/api/deployment.md](docs/api/deployment.md) | автодеплой на RPi, міграції |
+| [docs/api/operations.md](docs/api/operations.md) | фонові задачі, retention, доступи, деградація |
+| [docs/admin-ui/architecture.md](docs/admin-ui/architecture.md) | консоль: маршрути, компоненти |
+| [packages/nuxt-error-tracker/README.md](packages/nuxt-error-tracker/README.md) | Nuxt SDK: опції, формат даних ([укр.](packages/nuxt-error-tracker/README.uk.md)) |
 
-- Дашборд (список помилок, occurrences, графіки) — окремий Nuxt/Vue SPA поверх цього ж API.
-- Квоти/білінг: лічильник occurrences per project per month у Redis + soft/hard limit.
-- Винести BullMQ-процесор в окремий процес (`WORKER_MODE=true`), якщо API масштабується горизонтально.
-- Retention job: чистка occurrences старших за N днів (тариф-залежно).
-- Alerting: webhook/email при сплеску `occurrences_count`.
+## Roadmap
+
+- Алерт на сплеск кількості випадків старої групи.
+- Прийом помилок з бекенду (NestJS exception filter → JSON ingest).
+- Групування за розшифрованими кадрами, щоб реліз не розбивав групи.
+- Квоти/білінг: лічильник випадків на проєкт за місяць.
+- Окремий процес для BullMQ-воркерів при горизонтальному масштабуванні.
