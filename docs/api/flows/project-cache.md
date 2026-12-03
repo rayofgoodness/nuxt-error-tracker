@@ -22,6 +22,7 @@ flowchart TD
   O --> RL["Redis INCR rl:&lt;projectId&gt;:&lt;хвилина&gt;<br/>EXPIRE 90 на першому"]
   O -- "так" --> RL
   RL -- "> rate_limit_per_minute" --> T["429 Rate limit exceeded"]
+  RL -- "помилка Redis: fail-open" --> OK
   RL --> OK["req.project = project"]
 
   ED["ProjectsService.update"] --> W["UPDATE projects"]
@@ -32,7 +33,7 @@ flowchart TD
 
 - Кеш спільний для всіх інстансів. Редагування через `update` застосовується одразу. Прямі зміни в БД — не пізніше ніж за 60 с (TTL).
 - Промахи теж кешуються (рядок `'null'`), тож щойно створений проєкт може до 60 с вважатися невідомим, якщо його ключ раніше вже пробували.
-- Fallback на БД спрацьовує, лише коли Redis повертає помилку. Недоступний Redis підвішує запит — [../operations.md](../operations.md#деградація-без-redis).
+- Без Redis guard не падає: проєкт береться з БД, а rate limit пропускає все (fail-open). Клієнт Redis відмовляє одразу, без черги — [../operations.md](../operations.md#деградація-без-redis).
 - Rate limit — фіксоване вікно в одну хвилину, ключ живе 90 с.
 - `UploadTokenGuard` (source maps) кеш не використовує: він ходить у БД напряму.
 

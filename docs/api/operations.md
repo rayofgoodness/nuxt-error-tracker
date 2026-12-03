@@ -17,13 +17,18 @@ journalctl -u observer-api -n 200 --no-pager
 
 ## Деградація без Redis
 
-ioredis створено з `maxRetriesPerRequest: null` (`src/database/database.module.ts`): поки з'єднання немає, команди чекають у черзі й не падають.
+Клієнт Redis застосунку (`createAppRedis` у `src/database/database.module.ts`) налаштований на швидку відмову: `enableOfflineQueue: false`, `maxRetriesPerRequest: 1`, `commandTimeout: 1000`. Без з'єднання команда падає одразу, а кожен виклик деградує окремо. Перехід у стан «Redis недоступний» і відновлення логуються по одному рядку (`[Redis] unavailable: …`, `[Redis] reconnected`).
 
-| Що | Поведінка |
+| Що | Без Redis |
 |---|---|
-| Ingest, логін, `/account/*` | запити **зависають**, доки Redis не повернеться (кеш проєкту, rate limit, сесії) |
-| Кеш проєкту | падає на БД лише тоді, коли Redis **повертає помилку**, а не коли він недоступний |
-| Старт застосунку | сідінг BullMQ-розкладів не await-иться, тож порт відкривається й без Redis. Розклади створяться, коли Redis повернеться |
+| Ingest | працює: проєкт береться з Postgres, rate limit пропускає все (fail-open) |
+| Ingest з невідомим ключем | `401`, як завжди (промах шукається в БД) |
+| Логін, реєстрація | `503 Sign-in is temporarily unavailable` (сесії живуть у Redis) |
+| `/account/*`, консоль | `401`: сесію не прочитати, користувача повертає на `/auth` |
+| `/admin/*` з `X-Admin-Token` | працює |
+| Редагування проєкту | пишеться в БД, але кеш не скидається: інші інстанси бачать стару версію до 60 с |
+| Старт застосунку | порт відкривається. Сідінг BullMQ-розкладів не await-иться, розклади створяться після повернення Redis |
+| BullMQ (Jira, Telegram, retention) | власне з'єднання з `maxRetriesPerRequest: null`: задачі чекають Redis, а не падають. Постановка Jira-задачі з ingest — fire-and-forget і відповідь не тримає |
 
 ## Фонові задачі (BullMQ)
 

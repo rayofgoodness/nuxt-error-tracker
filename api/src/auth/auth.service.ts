@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common'
 import type IORedis from 'ioredis'
@@ -93,12 +94,20 @@ export class AuthService {
 
   private async createSession(userId: number): Promise<string> {
     const token = randomBytes(32).toString('hex')
-    await this.redis.set(
-      sessionKey(token),
-      String(userId),
-      'EX',
-      SESSION_TTL_SECONDS,
-    )
+    try {
+      await this.redis.set(
+        sessionKey(token),
+        String(userId),
+        'EX',
+        SESSION_TTL_SECONDS,
+      )
+    } catch {
+      // Sessions live in Redis; without it a login can't be issued. Say so
+      // plainly instead of a bare 500.
+      throw new ServiceUnavailableException(
+        'Sign-in is temporarily unavailable, try again shortly',
+      )
+    }
     return token
   }
 }

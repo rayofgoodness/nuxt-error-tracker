@@ -40,8 +40,14 @@ export class ProjectAuthGuard implements CanActivate {
 
     const minute = Math.floor(Date.now() / 60_000)
     const rlKey = `rl:${project.id}:${minute}`
-    const count = await this.redis.incr(rlKey)
-    if (count === 1) await this.redis.expire(rlKey, 90)
+    let count = 0
+    try {
+      count = await this.redis.incr(rlKey)
+      if (count === 1) await this.redis.expire(rlKey, 90)
+    } catch {
+      // Redis down — fail open. Losing the rate limit for a while beats
+      // rejecting every error report; the SDK has its own client-side caps.
+    }
     if (count > project.rate_limit_per_minute) {
       throw new HttpException('Rate limit exceeded', 429)
     }
