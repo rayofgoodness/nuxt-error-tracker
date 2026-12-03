@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Деплой observer на RPi. Викликається self-hosted GitHub Actions runner'ом
+# Деплой observer на прод-сервер. Викликається self-hosted GitHub Actions runner'ом
 # (.github/workflows/deploy.yml) при пуші в main, або вручну:
 #
 #   ./scripts/deploy.sh
@@ -10,7 +10,7 @@
 # автодеплоєм не можна.
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/home/pi/Projects/observer-app}"
+APP_DIR="${APP_DIR:-$HOME/Projects/observer-app}"
 SERVICE="${SERVICE:-observer-api}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3040/dashboard}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-60}"
@@ -18,7 +18,7 @@ LOCK_FILE="${LOCK_FILE:-/tmp/observer-deploy.lock}"
 
 # /usr/bin перший: systemd стартує сервіс через /usr/bin/node, тож білдимо тим
 # самим node, а не тим, що nvm підсовує в інтерактивний шел.
-export PATH="/usr/bin:/bin:/usr/local/bin:/home/pi/.bun/bin"
+export PATH="/usr/bin:/bin:/usr/local/bin:$HOME/.bun/bin"
 
 log() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 die() { printf '\n\033[1;31m!!! %s\033[0m\n' "$*" >&2; exit 1; }

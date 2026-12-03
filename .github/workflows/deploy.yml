@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   deploy:
-    # Мітка observer відділяє цей runner від foodie-rpi на тій самій машині.
+    # Мітка observer відділяє цей runner від інших runner'ів на тій самій машині.
     runs-on: [self-hosted, observer]
     timeout-minutes: 40
 
@@ -24,7 +24,8 @@ jobs:
       # Прод-папку скрипт оновлює сам (APP_DIR).
       - uses: actions/checkout@v4
 
+      # Прод-тека — дефолт deploy.sh ($HOME/Projects/observer-app користувача
+      # runner'а). Шлях навмисно не задається тут: env кроку друкується в
+      # публічних логах Actions.
       - name: Deploy
         run: ./scripts/deploy.sh
-        env:
-          APP_DIR: /home/pi/Projects/observer-app

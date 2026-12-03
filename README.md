@@ -89,7 +89,7 @@ curl -fsS -X POST "$OBSERVER_URL/v1/sourcemaps?release=$APP_VERSION&file=index-B
 | [docs/api/api.md](docs/api/api.md) | HTTP-ендпоінти й приклади |
 | [docs/api/configuration.md](docs/api/configuration.md) | змінні середовища, налаштування проєкту, ліміти |
 | [docs/api/development.md](docs/api/development.md) | локальний стек, тести, стиль, git |
-| [docs/api/deployment.md](docs/api/deployment.md) | автодеплой на RPi, міграції |
+| [docs/api/deployment.md](docs/api/deployment.md) | автодеплой, міграції |
 | [docs/api/operations.md](docs/api/operations.md) | фонові задачі, retention, доступи, деградація |
 | [docs/admin-ui/architecture.md](docs/admin-ui/architecture.md) | консоль: маршрути, компоненти |
 | [packages/nuxt-error-tracker/README.md](packages/nuxt-error-tracker/README.md) | Nuxt SDK: опції, формат даних ([укр.](packages/nuxt-error-tracker/README.uk.md)) |

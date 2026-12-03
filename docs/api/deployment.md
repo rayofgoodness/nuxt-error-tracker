@@ -6,7 +6,9 @@
 
 ## Де живе прод
 
-Raspberry Pi. Прод-тека `/home/pi/Projects/observer-app` — звичайний git-клон, сервіс systemd `observer-api` (`node dist/main.js` через `/usr/bin/node`).
+Власний Linux-сервер із self-hosted GitHub Actions runner. Прод-тека — `$HOME/Projects/observer-app` користувача runner'а (перевизначається `APP_DIR`), звичайний git-клон. Сервіс systemd `observer-api` (`node dist/main.js` через `/usr/bin/node`).
+
+Логи Actions у публічному репозиторії відкриті всім. Тому шляхи й імена хостів у workflow не задаються, а при провалі health-check скрипт друкує в лог останні 40 рядків `journalctl`.
 
 ## Автодеплой
 
@@ -37,7 +39,7 @@ flowchart TD
 
 ## Ручний деплой
 
-На RPi у прод-теці:
+На сервері в прод-теці:
 
 ```bash
 ./scripts/deploy.sh
@@ -58,5 +60,5 @@ cd api && bun run migrate
 ## Перед першим запуском
 
 - `api/.env` з прод-значеннями ([configuration.md](configuration.md)).
-- Postgres і Redis доступні з RPi.
+- Postgres і Redis доступні з сервера.
 - Адміна призначити вручну в БД: `users.role_id` → роль `admin`.

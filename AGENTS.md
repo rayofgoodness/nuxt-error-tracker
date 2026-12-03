@@ -59,4 +59,4 @@ Multi-tenant frontend error-tracking SaaS (Sentry-like). Three independent packa
 1. `cd api && bun run test`; if the console changed, `cd admin-ui && bun run build`.
 2. `bun run format` from the root.
 3. Update the doc that owns the fact you changed (one fact, one home — link, don't restate); update a flow diagram in the same change as the flow.
-4. Commit and push **only when explicitly asked**. Conventional Commits with the description **in Ukrainian**, e.g. `fix(api): звільняти :3040 перед стартом`. Work directly on `main`; a push to `main` auto-deploys to the RPi.
+4. Commit and push **only when explicitly asked**. Conventional Commits with the description **in Ukrainian**, e.g. `fix(api): звільняти :3040 перед стартом`. Work directly on `main`; a push to `main` auto-deploys to production.
