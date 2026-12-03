@@ -193,6 +193,30 @@ export default defineNuxtConfig({
 | `maxPerSession`       | `number`  | `5`         | Макс. кількість occurrences *тієї самої* помилки за сесію.          |
 | `maxBatch`            | `number`  | `20`        | Макс. помилок на запит (обрізається серверним лімітом 20).         |
 | `maxBreadcrumbs`      | `number`  | `30`        | Breadcrumbs у ring buffer / на помилку (обрізається до 50).        |
+| `ignoreErrors`        | `string[]` | `[]`       | Не надсилати помилки, повідомлення яких збігається з будь-яким шаблоном. Шаблон — підрядок або regex у вигляді `'/source/flags'`. Діє на всі джерела. |
+| `ignoreUrls`          | `string[]` | `[]`       | Не звітувати про збої та 5xx запитів на відповідні URL (той самий синтаксис); breadcrumbs лишаються. Додається до вбудованих — див. [Фільтр шуму](#фільтр-шуму). |
+
+
+### Фільтр шуму
+
+Деякі збої ніколи не є багом застосунку, тож про них не звітуємо (breadcrumbs усе одно записуються):
+
+- запити, які застосунок або Nuxt **навмисно скасували** (`AbortController`, дедуплікація `useFetch`/`useAsyncData` — напр. *"AsyncData request cancelled by deduplication"*);
+- збої запитів, коли пристрій **офлайн** (`navigator.onLine === false`);
+- збої та 5xx запитів на вбудовані ігноровані URL: опитування маніфесту Nuxt `/_nuxt/builds/` і аналітика/реклама, яку часто ріжуть блокувальники (Google Analytics, Google Tag Manager, DoubleClick, AdSense, Facebook pixel, Яндекс Метрика, Hotjar, Microsoft Clarity);
+- помилки, всі кадри стеку яких — із **розширення браузера**;
+- `Script error.` (скрипт з іншого origin без деталей).
+
+Розширити для свого застосунку:
+
+```ts
+errorTracker: {
+  ignoreErrors: ['ResizeObserver loop', '/^Non-Error promise rejection/i'],
+  ignoreUrls: ['widget.example-chat.com'],
+}
+```
+
+Через env обидві опції приймають список через кому: `NUXT_PUBLIC_ERROR_TRACKER_IGNORE_URLS=widget.example-chat.com,cdn.example.net`.
 
 ---
 

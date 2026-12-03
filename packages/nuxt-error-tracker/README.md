@@ -193,6 +193,30 @@ per environment (staging vs. production) without touching code.
 | `maxPerSession`       | `number`  | `5`         | Max occurrences of the *same* error captured per session.          |
 | `maxBatch`            | `number`  | `20`        | Max errors per request (clamped to server hard cap of 20).         |
 | `maxBreadcrumbs`      | `number`  | `30`        | Breadcrumbs kept in the ring buffer / sent per error (clamped to 50). |
+| `ignoreErrors`        | `string[]` | `[]`       | Drop errors whose message matches any pattern. Pattern = substring, or a regex as `'/source/flags'`. Applies to every source. |
+| `ignoreUrls`          | `string[]` | `[]`       | Don't report failed/5xx requests to matching URLs (same syntax); breadcrumbs are still kept. Added on top of built-in defaults — see [Noise filtering](#noise-filtering). |
+
+
+### Noise filtering
+
+Some failures are never the app's bug, so they are not reported (their breadcrumbs are still recorded):
+
+- requests the app or Nuxt deliberately **cancelled** (`AbortController`, `useFetch`/`useAsyncData` dedupe — e.g. *"AsyncData request cancelled by deduplication"*);
+- request failures while the device is **offline** (`navigator.onLine === false`);
+- failed or 5xx requests to built-in ignored URLs: Nuxt's `/_nuxt/builds/` manifest poll and analytics/ad hosts commonly blocked by content blockers (Google Analytics, Google Tag Manager, DoubleClick, AdSense, Facebook pixel, Yandex Metrica, Hotjar, Microsoft Clarity);
+- errors whose every stack frame comes from a **browser extension**;
+- `Script error.` (cross-origin script with no detail).
+
+Extend it per app:
+
+```ts
+errorTracker: {
+  ignoreErrors: ['ResizeObserver loop', '/^Non-Error promise rejection/i'],
+  ignoreUrls: ['widget.example-chat.com'],
+}
+```
+
+Via env, both take a comma-separated list: `NUXT_PUBLIC_ERROR_TRACKER_IGNORE_URLS=widget.example-chat.com,cdn.example.net`.
 
 ---
 

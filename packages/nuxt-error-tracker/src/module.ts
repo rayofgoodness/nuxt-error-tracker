@@ -78,6 +78,21 @@ export interface ModuleOptions {
   maxBatch?: number
   /** Max breadcrumbs kept in the ring buffer / sent per error. Default 30. */
   maxBreadcrumbs?: number
+  /**
+   * Drop errors whose message matches any pattern. A pattern is a substring,
+   * or a regex written as `'/source/flags'` (strings only — options travel
+   * through runtimeConfig). Applies to every source. Default [].
+   */
+  ignoreErrors?: string[]
+  /**
+   * Don't report failed or 5xx requests to URLs matching any pattern (same
+   * syntax as `ignoreErrors`); their breadcrumbs are still recorded. Added on
+   * top of built-in defaults: analytics/ad hosts (Google Analytics, GTM,
+   * DoubleClick, Facebook pixel, Yandex Metrica, Hotjar, Clarity) and Nuxt's
+   * `/_nuxt/builds/` manifest poll. Deliberately cancelled requests and
+   * failures while the device is offline are never reported. Default [].
+   */
+  ignoreUrls?: string[]
 }
 
 // Coerce env-provided strings/undefined to a positive integer, else fallback.
@@ -96,6 +111,19 @@ function clamp01(value: unknown, fallback: number): number {
 function nonNegInt(value: unknown, fallback: number): number {
   const n = Number(value)
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
+}
+
+// Accept an array or a comma-separated env string; keep non-empty strings only.
+function stringList(value: unknown): string[] {
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : []
+  return items
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean)
 }
 
 export default defineNuxtModule<ModuleOptions>({
@@ -121,6 +149,8 @@ export default defineNuxtModule<ModuleOptions>({
     maxPerSession: 5,
     maxBatch: 20,
     maxBreadcrumbs: 30,
+    ignoreErrors: [],
+    ignoreUrls: [],
   },
   setup(options, nuxt) {
     if (!options.enabled || !options.endpoint || !options.publicKey) return
@@ -146,6 +176,8 @@ export default defineNuxtModule<ModuleOptions>({
       maxBatch: Math.min(posInt(options.maxBatch, 20), 20),
       // Server DTO caps at 50 breadcrumbs — stay at or below.
       maxBreadcrumbs: Math.min(posInt(options.maxBreadcrumbs, 30), 50),
+      ignoreErrors: stringList(options.ignoreErrors),
+      ignoreUrls: stringList(options.ignoreUrls),
     }
 
     const resolver = createResolver(import.meta.url)

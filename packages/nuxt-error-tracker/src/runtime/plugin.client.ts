@@ -5,6 +5,13 @@ import {
   useRouter,
   useRuntimeConfig,
 } from '#imports'
+import {
+  compilePatterns,
+  DEFAULT_IGNORE_URLS,
+  shouldCapture,
+  shouldReportFetchFailure,
+  shouldReportHttpError,
+} from './filters'
 import { type Crumb, type ErrorLevel, encodeBatch } from './ingest.codec'
 
 interface CapturedError {
@@ -43,6 +50,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   const MAX_PER_SESSION = config.maxPerSession ?? 5
   const MAX_BATCH = config.maxBatch ?? 20
   const MAX_CRUMBS = config.maxBreadcrumbs ?? 30
+  // Noise filters: user patterns on top of the built-in tracker/manifest URLs.
+  const IGNORE_ERRORS = compilePatterns(config.ignoreErrors)
+  const IGNORE_URLS = [
+    ...compilePatterns(DEFAULT_IGNORE_URLS),
+    ...compilePatterns(config.ignoreUrls),
+  ]
 
   const queue: CapturedError[] = []
   const sessionCounts = new Map<string, number>()
@@ -208,7 +221,8 @@ export default defineNuxtPlugin((nuxtApp) => {
   ) {
     try {
       const error = err instanceof Error ? err : new Error(String(err))
-      if (error.message === 'Script error.') return
+      if (!shouldCapture(error.message, error.stack ?? '', IGNORE_ERRORS))
+        return
 
       // Client-side sampling: drop a fraction of occurrences before anything
       // else. Runs first so sampled-out errors don't consume session budget.
@@ -499,7 +513,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             message: `${method} ${reqUrl} → ${res.status}`,
             data,
           })
-          if (res.status >= 500) {
+          if (res.status >= 500 && shouldReportHttpError(reqUrl, IGNORE_URLS)) {
             capture(
               new Error(`HTTP ${res.status} ${method} ${reqUrl}`),
               'fetch',
@@ -526,10 +540,24 @@ export default defineNuxtPlugin((nuxtApp) => {
                 }
               : undefined,
           })
-          capture(
-            new Error(`Fetch failed ${method} ${reqUrl}: ${reason}`),
-            'fetch',
-          )
+          // The crumb above is always kept; only the report itself is filtered
+          // (deliberate cancels, offline, ignored URLs like blocked trackers).
+          const signal =
+            init?.signal ?? (input instanceof Request ? input.signal : null)
+          if (
+            shouldReportFetchFailure({
+              url: reqUrl,
+              error: err,
+              signal,
+              online: navigator.onLine !== false,
+              ignoreUrls: IGNORE_URLS,
+            })
+          ) {
+            capture(
+              new Error(`Fetch failed ${method} ${reqUrl}: ${reason}`),
+              'fetch',
+            )
+          }
         }
         throw err
       }
