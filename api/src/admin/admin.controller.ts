@@ -27,6 +27,7 @@ import {
 import { ERROR_STATUSES, parseStatusFilter } from '../common/error-status.util'
 import { MaintenanceService } from '../maintenance/maintenance.service'
 import { ProjectsService } from '../projects/projects.service'
+import { SourcemapsService } from '../sourcemaps/sourcemaps.service'
 import { AdminGuard } from './admin.guard'
 
 class CreateScheduleDto {
@@ -128,6 +129,7 @@ export class AdminController {
   constructor(
     private readonly projects: ProjectsService,
     private readonly maintenance: MaintenanceService,
+    private readonly sourcemaps: SourcemapsService,
   ) {}
 
   // --- Scheduled maintenance (error_occurrences retention) ---
@@ -170,6 +172,7 @@ export class AdminController {
       rateLimitPerMinute: p.rate_limit_per_minute,
       allowedOrigins: p.allowed_origins,
       aiJiraEnabled: p.ai_jira_enabled,
+      uploadToken: p.upload_token,
     }))
   }
 
@@ -223,7 +226,10 @@ export class AdminController {
   async errorDetail(@Param('id', ParseIntPipe) id: number) {
     const detail = await this.projects.getErrorDetail(id)
     if (!detail) throw new NotFoundException('Error not found')
-    return detail
+    return {
+      ...detail,
+      symbolicated: await this.sourcemaps.forError(detail.error),
+    }
   }
 
   @Patch('errors/:id')

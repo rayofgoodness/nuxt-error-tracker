@@ -20,6 +20,7 @@ export interface Project {
   jira_project_key: string | null
   telegram_chat_id: string | null
   telegram_enabled: boolean
+  upload_token: string | null
 }
 
 export interface ErrorRow {
@@ -54,6 +55,8 @@ export interface OccurrenceRow {
   app_version: string
   occurred_at: string
 }
+
+const newUploadToken = () => `ut_${randomBytes(24).toString('hex')}`
 
 const CACHE_TTL_SECONDS = 60
 const cacheKey = (publicKey: string) => `project:${publicKey}`
@@ -131,6 +134,24 @@ export class ProjectsService {
     // Drop stale cache across all instances so the edit applies immediately
     await this.invalidate(publicKey)
     return project ?? null
+  }
+
+  /** Active project by its secret source-map upload token (CI auth). */
+  async findByUploadToken(token: string): Promise<Project | null> {
+    return (
+      (await this.db('projects')
+        .where({ upload_token: token, is_active: true })
+        .first()) ?? null
+    )
+  }
+
+  /** Issue a fresh upload token; the old one stops working immediately. */
+  async rotateUploadToken(publicKey: string): Promise<string | null> {
+    const [row] = await this.db('projects')
+      .where({ public_key: publicKey })
+      .update({ upload_token: newUploadToken() })
+      .returning(['upload_token'])
+    return row?.upload_token ?? null
   }
 
   async findById(id: number): Promise<Project | null> {
@@ -291,6 +312,7 @@ export class ProjectsService {
         name: input.name,
         user_id: input.userId ?? null,
         public_key: `pk_${randomBytes(24).toString('hex')}`,
+        upload_token: newUploadToken(),
         allowed_origins: JSON.stringify(input.allowedOrigins ?? []),
         ai_jira_enabled: input.aiJiraEnabled ?? false,
         jira_base_url: input.jiraBaseUrl ?? null,

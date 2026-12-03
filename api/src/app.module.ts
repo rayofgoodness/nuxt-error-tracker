@@ -9,6 +9,7 @@ import { IngestModule } from './ingest/ingest.module'
 import { JiraModule } from './jira/jira.module'
 import { MaintenanceModule } from './maintenance/maintenance.module'
 import { ProjectsModule } from './projects/projects.module'
+import { SourcemapsModule } from './sourcemaps/sourcemaps.module'
 import { TelegramModule } from './telegram/telegram.module'
 
 @Module({
@@ -36,6 +37,7 @@ import { TelegramModule } from './telegram/telegram.module'
     AuthModule,
     MaintenanceModule,
     TelegramModule,
+    SourcemapsModule,
   ],
 })
 export class AppModule {}

@@ -65,11 +65,29 @@ export default defineNuxtConfig({
 })
 ```
 
+## Source maps
+
+Продакшн-стеки показуються розшифрованими, якщо CI завантажує `.map` після збірки.
+
+1. Vite: `build: { sourcemap: 'hidden' }` (map генеруються, але бандл на них не посилається).
+2. Upload token проєкту (`ut_...`) — у дашборді, блок «Source maps» (там же ротація). Це секрет для CI; публічний `pk_` для завантаження не приймається.
+3. Крок CI після збірки (кнопка «Copy CI step» дає готовий):
+
+```bash
+RELEASE=$(node -p "require('./package.json').version")  # має збігатися з appVersion клієнта
+for f in dist/assets/*.map; do
+  curl -fsS -X POST "$OBSERVER_URL/v1/sourcemaps?release=$RELEASE&file=$(basename "$f")" \
+    -H "Authorization: Bearer $OBSERVER_UPLOAD_TOKEN" --data-binary @"$f"
+done
+rm dist/assets/*.map
+```
+
+Map зберігаються в Postgres (`sourcemaps`, ключ `project_id + release + file`), ліміт 20 MB на файл, на проєкт — останні 10 релізів (старіші видаляються при upload). Розшифровка йде під час відкриття помилки: реліз береться з `app_version` випадків помилки (найстаріший першим, бо стек групи — від першого випадку), кадр шукає map за basename файлу. Тому працює й для помилок, що прийшли раніше за map.
+
 ## Roadmap перед продом
 
 - Дашборд (список помилок, occurrences, графіки) — окремий Nuxt/Vue SPA поверх цього ж API.
 - Квоти/білінг: лічильник occurrences per project per month у Redis + soft/hard limit.
-- Sourcemap upload endpoint + розшифровка стеків по `app_version`.
 - Винести BullMQ-процесор в окремий процес (`WORKER_MODE=true`), якщо API масштабується горизонтально.
 - Retention job: чистка occurrences старших за N днів (тариф-залежно).
 - Alerting: webhook/email при сплеску `occurrences_count`.

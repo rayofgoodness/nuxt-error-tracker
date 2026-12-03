@@ -52,10 +52,28 @@ const list = reactive<{
   offset: 0,
   status: '',
 })
-const detail = reactive<{ error: ErrorRow | null; occurrences: Occurrence[] }>({
+interface Symbolicated {
+  stack: string
+  release: string
+  resolved: number
+  total: number
+}
+const detail = reactive<{
+  error: ErrorRow | null
+  occurrences: Occurrence[]
+  symbolicated: Symbolicated | null
+}>({
   error: null,
   occurrences: [],
+  symbolicated: null,
 })
+// Show the de-minified stack by default when the server could resolve frames.
+const showMinified = ref(false)
+const shownStack = computed(() =>
+  detail.symbolicated && !showMinified.value
+    ? detail.symbolicated.stack
+    : detail.error?.stack,
+)
 
 // Checked rows, by error id. Cleared on every (re)load — offsets and filters
 // shift what's on screen, and a hidden selection would delete the unexpected.
@@ -94,12 +112,15 @@ async function openDetail(id: number) {
   view.value = 'detail'
   loading.value = true
   try {
-    const d = await api<{ error: ErrorRow; occurrences: Occurrence[] }>(
-      'GET',
-      `${props.apiBase}/errors/${id}`,
-    )
+    const d = await api<{
+      error: ErrorRow
+      occurrences: Occurrence[]
+      symbolicated?: Symbolicated | null
+    }>('GET', `${props.apiBase}/errors/${id}`)
     detail.error = d.error
     detail.occurrences = d.occurrences || []
+    detail.symbolicated = d.symbolicated ?? null
+    showMinified.value = false
     // Prefer the newest occurrence that actually carries breadcrumbs, so the
     // trail isn't empty just because the very latest hit recorded none.
     const withCrumbs = detail.occurrences.findIndex(
@@ -400,7 +421,16 @@ function onOverlayClick(e: MouseEvent) {
           </div>
         </div>
         <div style="font-weight: 600; margin-bottom: 2px">{{ detail.error.message }}</div>
-        <pre>{{ detail.error.stack || '(no stack)' }}</pre>
+        <div v-if="detail.symbolicated" class="stack-mode muted">
+          <span>
+            Source-mapped · release {{ detail.symbolicated.release }} ·
+            {{ detail.symbolicated.resolved }}/{{ detail.symbolicated.total }} frames
+          </span>
+          <button class="ghost" @click="showMinified = !showMinified">
+            {{ showMinified ? 'Show original' : 'Show minified' }}
+          </button>
+        </div>
+        <pre>{{ shownStack || '(no stack)' }}</pre>
 
         <BreadcrumbTrail
           :crumbs="crumbs"
@@ -446,6 +476,17 @@ function onOverlayClick(e: MouseEvent) {
 </template>
 
 <style scoped>
+.stack-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin: 6px 0 -2px;
+}
+.stack-mode button {
+  padding: 2px 10px;
+  font-size: 11px;
+}
 .confirm {
   display: flex;
   align-items: center;

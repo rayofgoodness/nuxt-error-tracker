@@ -25,6 +25,7 @@ import {
 } from 'class-validator'
 import { parseStatusFilter } from '../common/error-status.util'
 import { ProjectsService } from '../projects/projects.service'
+import { SourcemapsService } from '../sourcemaps/sourcemaps.service'
 import { TelegramService } from '../telegram/telegram.service'
 import { type AuthedRequest, AuthGuard } from './auth.guard'
 
@@ -76,6 +77,7 @@ export class AccountController {
   constructor(
     private readonly projects: ProjectsService,
     private readonly telegram: TelegramService,
+    private readonly sourcemaps: SourcemapsService,
   ) {}
 
   @Get('projects')
@@ -94,6 +96,7 @@ export class AccountController {
       // Whether the platform bot itself is set up (env). If false, the client's
       // chat id can't receive anything yet — surfaced so the UI can explain.
       telegramConfigured,
+      uploadToken: p.upload_token,
     }))
   }
 
@@ -186,7 +189,10 @@ export class AccountController {
     }
     const detail = await this.projects.getErrorDetail(id)
     if (!detail) throw new NotFoundException('Error not found')
-    return detail
+    return {
+      ...detail,
+      symbolicated: await this.sourcemaps.forError(detail.error),
+    }
   }
 
   // --- Deleting logs (occurrences cascade with the error group) ---
@@ -228,6 +234,43 @@ export class AccountController {
     )
     if (deleted === null) throw new NotFoundException('Project not found')
     return { deleted }
+  }
+
+  // --- Source maps (uploaded from CI with the project's upload token) ---
+
+  @Get('projects/:publicKey/sourcemaps')
+  async listSourcemaps(
+    @Req() req: AuthedRequest,
+    @Param('publicKey') publicKey: string,
+  ) {
+    const project = await this.ownProject(publicKey, req.user.id)
+    return this.sourcemaps.listReleases(project.id)
+  }
+
+  @Delete('projects/:publicKey/sourcemaps/:release')
+  async deleteSourcemaps(
+    @Req() req: AuthedRequest,
+    @Param('publicKey') publicKey: string,
+    @Param('release') release: string,
+  ) {
+    const project = await this.ownProject(publicKey, req.user.id)
+    return { deleted: await this.sourcemaps.deleteRelease(project.id, release) }
+  }
+
+  @Post('projects/:publicKey/upload-token/rotate')
+  async rotateUploadToken(
+    @Req() req: AuthedRequest,
+    @Param('publicKey') publicKey: string,
+  ) {
+    await this.own(publicKey, req.user.id)
+    const uploadToken = await this.projects.rotateUploadToken(publicKey)
+    return { uploadToken }
+  }
+
+  private async ownProject(publicKey: string, userId: number) {
+    const project = await this.projects.findOwned(publicKey, userId)
+    if (!project) throw new ForbiddenException('Not your project')
+    return project
   }
 
   /** Assert the user owns the project or throw — used before any mutation. */

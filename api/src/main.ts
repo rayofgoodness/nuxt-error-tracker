@@ -11,6 +11,10 @@ async function bootstrap() {
     methods: ['POST', 'GET'],
     allowedHeaders: ['Content-Type', 'X-Public-Key', 'X-Admin-Token'],
   })
+  // Source-map upload: the whole body is the .map JSON, often several MB.
+  // Mounted before the global parsers so it wins regardless of Content-Type
+  // (body-parser skips a request whose body was already read).
+  app.use('/v1/sourcemaps', express.raw({ type: () => true, limit: '20mb' }))
   // Protobuf ingest arrives as raw bytes — capture the body as a Buffer for
   // these content types. JSON requests are untouched (default json parser).
   app.use(
