@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common'
 import type { Request } from 'express'
 import { AuthService } from '../auth/auth.service'
-import { readCookie, SESSION_COOKIE } from '../auth/cookie.util'
 
 /**
  * Authorizes /admin/* two ways:
@@ -26,9 +25,7 @@ export class AdminGuard implements CanActivate {
     if (process.env.ADMIN_TOKEN && token === process.env.ADMIN_TOKEN)
       return true
 
-    const user = await this.auth.userFromSession(
-      readCookie(req, SESSION_COOKIE),
-    )
+    const user = await this.auth.userFromRequest(req)
     if (user?.role === 'admin') return true
 
     throw new UnauthorizedException()

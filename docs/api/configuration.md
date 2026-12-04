@@ -18,6 +18,7 @@
 | `TELEGRAM_FLUSH_CRON` | ні | `* * * * *` | Розклад flush-а нових груп у Telegram |
 | `ERROR_RETENTION_DAYS` | ні | `7` | Скільки днів тримати випадки й мертві групи |
 | `ERROR_RETENTION_CRON` | ні | `0 3 * * *` | Розклад дефолтного purge |
+| `SSO_HEADER` | ні | — | Ім'я заголовка з email користувача від SSO-шлюзу (напр. `x-auth-user`). Порожній — SSO вимкнено. Див. [architecture.md](architecture.md#автентифікація) |
 | `NODE_ENV` | ні | — | `production` вмикає `Secure` на cookie сесії |
 
 ## Налаштування проєкту (у БД)

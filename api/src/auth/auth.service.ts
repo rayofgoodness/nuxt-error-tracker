@@ -6,11 +6,12 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common'
+import type { Request } from 'express'
 import type IORedis from 'ioredis'
 import type { Knex } from 'knex'
 import { hashPassword, verifyPassword } from '../common/crypto.util'
 import { KNEX, REDIS } from '../database/database.module'
-import { SESSION_TTL_SECONDS } from './cookie.util'
+import { readCookie, SESSION_COOKIE, SESSION_TTL_SECONDS } from './cookie.util'
 
 export interface User {
   id: number
@@ -27,6 +28,15 @@ const USER_COLUMNS = ['users.id', 'users.email', 'roles.name as role'] as const
 
 const sessionKey = (token: string) => `session:${token}`
 const normalizeEmail = (email: string) => email.trim().toLowerCase()
+
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+
+function ssoEmail(req: Request): string | null {
+  const name = process.env.SSO_HEADER?.toLowerCase()
+  if (!name || !LOOPBACK.has(req.socket.remoteAddress ?? '')) return null
+  const value = req.headers[name]
+  return typeof value === 'string' && value ? value : null
+}
 
 @Injectable()
 export class AuthService {
@@ -66,6 +76,28 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password')
     }
     return this.createSession(user.id)
+  }
+
+  /**
+   * Resolve the request's user: SSO header from the all.quarters.casa gateway
+   * first (only when `SSO_HEADER` is set), then the `sid` session cookie.
+   *
+   * The header is trusted only on loopback connections: the gateway proxies
+   * from 127.0.0.1 and overwrites the header with the email of its own session.
+   * Enable `SSO_HEADER` only once the tunnel routes the host through the gateway
+   * (everything except `/v1/ingest`, which has no session guard).
+   * SSO never creates accounts — the email must already exist in `users`.
+   */
+  async userFromRequest(req: Request): Promise<User | null> {
+    const email = ssoEmail(req)
+    if (email) {
+      const user = (await this.db('users')
+        .leftJoin('roles', 'roles.id', 'users.role_id')
+        .where({ 'users.email': normalizeEmail(email) })
+        .first(...USER_COLUMNS)) as User | undefined
+      if (user) return user
+    }
+    return this.userFromSession(readCookie(req, SESSION_COOKIE))
   }
 
   /** Resolve the user behind a session token, or null if invalid/expired. */

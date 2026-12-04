@@ -64,8 +64,12 @@ SHA-256 від нормалізованого повідомлення (UUID і 
 |---|---|---|
 | `/v1/ingest` | `pk_` у `X-Public-Key` або `?key=` + origin allowlist + rate limit | `src/projects/project-auth.guard.ts` |
 | `/v1/sourcemaps` | `Authorization: Bearer ut_…` або `X-Upload-Token` | `src/sourcemaps/upload-token.guard.ts` |
-| `/account/*` | httpOnly cookie `sid` → сесія в Redis (`session:<token>`, 30 днів) | `src/auth/auth.guard.ts` |
-| `/admin/*` | `X-Admin-Token` = `ADMIN_TOKEN` **або** сесія з роллю `admin` | `src/admin/admin.guard.ts` |
+| `/account/*` | SSO-заголовок (якщо ввімкнено) **або** httpOnly cookie `sid` → сесія в Redis (`session:<token>`, 30 днів) | `src/auth/auth.guard.ts`, `AuthService.userFromRequest` |
+| `/admin/*` | `X-Admin-Token` = `ADMIN_TOKEN` **або** користувач з роллю `admin` (SSO чи сесія) | `src/admin/admin.guard.ts` |
+
+**SSO через шлюз.** Коли задано `SSO_HEADER`, `userFromRequest` спершу бере email із цього заголовка, а вже потім cookie. Заголовку довіряють лише на з'єднаннях з loopback (`127.0.0.1`, `::1`): шлюз проксює локально й перезаписує заголовок email-ом своєї сесії. SSO не створює акаунтів — email має вже бути в `users`.
+
+Увага: для API «loopback» — це будь-який локальний процес, зокрема тунель. Вмикати `SSO_HEADER` можна лише тоді, коли весь трафік, крім `/v1/*`, іде через шлюз. Якщо тунель пустить `/account` чи `/admin` напряму, будь-хто зможе підставити заголовок і увійти під будь-яким email.
 
 `pk_` не секрет — він у кожному бандлі. Від зловживань захищають origin allowlist і rate limit, а не ключ. `?key=` існує для `sendBeacon`, який не вміє ставити заголовки. CORS навмисно відкритий у `main.ts`, origin перевіряє guard.
 
